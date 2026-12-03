@@ -200,6 +200,24 @@ export async function PATCH(req: NextRequest) {
       if (closing) closingJustCompleted = closingComplete(closing) && !closingComplete(prev.closing)
     }
 
+    // Why a client is paused lives in the notes JSON beside the status: set with
+    // Paused, cleared the moment they're set to anything else.
+    if (body.status !== undefined) {
+      let base: Record<string, unknown> = {}
+      try { base = JSON.parse((update.notes as string) ?? (existing.notes as string) ?? '{}') || {} } catch { base = {} }
+      const before = JSON.stringify(base)
+      if (body.status === 'Paused') {
+        if (body.pauseReason !== undefined) {
+          const reason = String(body.pauseReason ?? '').trim().slice(0, 80)
+          if (reason) base.pauseReason = reason
+          else delete base.pauseReason
+        }
+      } else {
+        delete base.pauseReason
+      }
+      if (JSON.stringify(base) !== before) update.notes = JSON.stringify(base)
+    }
+
     if (Object.keys(update).length === 0) {
       return NextResponse.json({ error: 'nothing to update' }, { status: 400 })
     }

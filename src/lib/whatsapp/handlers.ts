@@ -15,6 +15,7 @@ import { formatPrice, propertyLocation, type Property } from '@/lib/data'
 import type { IntentResult } from '@/lib/whatsapp/intent'
 import { splitClientRef } from '@/lib/whatsapp/client-ref'
 import { samePhone } from './phone.ts'
+import { samePerson, pickOneMessage } from './client-requests.ts'
 import { makeShareToken, shareSecret, publicOrigin } from '@/lib/share'
 
 export const HELP_TEXT = [
@@ -169,21 +170,25 @@ export async function handleQueryClient(
   const session = toSession(profile)
 
   if (rows.length > 1) {
-    // Show each client's area so identical names are distinguishable, and tell
-    // the agent how to pick — "be more specific" is no help when the name is
-    // already exact.
-    const lines = rows.map(r => {
-      // Say why a name is hidden: "Client #23" alone read as a record the bot
-      // had failed to load, and it went round in circles trying to open it.
-      const label = canSeeClientPII(session, clientAgent(r)) ? `${r['Client Name'] as string} (#${r.id})` : `${maskClientName(Number(r.id))} (another agent's client)`
-      const area = (r['prefered-location'] as string) || 'no area set'
-      return `• ${label} — ${area}`
-    })
-    const egArea = (rows[0]['prefered-location'] as string) || 'Beirut'
-    return `${rows.length} clients match "${ref.name}":\n${lines.join('\n')}\n\nAdd the area or the number to pick one, e.g. "info on ${ref.name} in ${egArea}" or "info on #${rows[0].id}".`
+    const visible = (r: Record<string, unknown>) => canSeeClientPII(session, clientAgent(r))
+    // One person's requests (a cabine in Samaya OR a shop in Zouk): "send me
+    // Georges's request" means all of them, each with the number to act on it.
+    if (samePerson(rows) && rows.every(visible) && rows.length <= 4) {
+      const blocks = await Promise.all(rows.map(r => clientDetail(admin, profile, r)))
+      return `${rows[0]['Client Name'] as string} has ${rows.length} requests:\n\n${blocks.map((b, i) => `Request ${i + 1} (#${rows[i].id})\n${b}`).join('\n\n')}`
+    }
+    // Different people, or another agent's among them: name each by what it
+    // asks for. Masked names say why they are hidden — "Client #23" alone read
+    // as a record the bot had failed to load, and it went round in circles.
+    return pickOneMessage(rows, ref.name, r => visible(r) ? (r['Client Name'] as string) : maskClientName(Number(r.id)), visible)
   }
 
-  const row = rows[0]
+  return clientDetail(admin, profile, rows[0])
+}
+
+/** One request in full: everything the client asked for, and who handles them. */
+async function clientDetail(admin: SupabaseClient, profile: Profile, row: Record<string, unknown>): Promise<string> {
+  const session = toSession(profile)
   const visible = canSeeClientPII(session, clientAgent(row))
   const c = dbRowToClient(row, 0)
 
@@ -220,7 +225,7 @@ export async function handleQueryClient(
       ? `Must-haves: ${[...(c.req.amenities ?? []), ...(c.req.buildingFeatures ?? [])].join(', ')}` : null,
     // Free text can hold contact details, so only for a client they may see.
     visible && c.req.notes?.trim() ? `Notes: ${c.req.notes.trim()}` : null,
-    `Status: ${c.status}`,
+    `Status: ${c.status}${c.pauseReason ? ` (${c.pauseReason})` : ''}`,
     row.lead_score != null ? `Lead score: ${row.lead_score}/100` : null,
     ownerName ? `Agent: ${ownerName}` : null,
     visible ? null : '(Another agent\'s client — contact details hidden)',

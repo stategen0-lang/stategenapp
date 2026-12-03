@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { Star, FileText, Upload, X, Loader2, ExternalLink } from 'lucide-react'
-import { Client, Agent, Property, ClientStatus, ClosingDocument, statusStyle, CLIENT_TYPE_STYLE, CLOSING_DOC_PRESETS, CLOSING_ID_PARTS, formatPrice } from '@/lib/data'
+import { Client, Agent, Property, ClientStatus, ClosingDocument, statusStyle, CLIENT_TYPE_STYLE, CLOSING_DOC_PRESETS, CLOSING_ID_PARTS, PAUSE_REASONS, formatPrice } from '@/lib/data'
 import { closingProgress } from '@/lib/pipeline'
 import { scoreBand, BAND_STYLE } from '@/lib/scoring'
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll'
@@ -11,7 +11,7 @@ import MatchCards from '@/components/matching/MatchCards'
 import MatchedListingModal from './MatchedListingModal'
 import { formatAddedAt } from '@/lib/added-at'
 
-const CLIENT_STATUSES: ClientStatus[] = ['Searching', 'Viewing', 'Negotiation', 'Signed']
+const CLIENT_STATUSES: ClientStatus[] = ['Searching', 'Viewing', 'Negotiation', 'Signed', 'Paused']
 
 interface Props {
   client: Client
@@ -29,6 +29,7 @@ export default function ClientDetailModal({ client: c, agent, onClose, onStatusC
   // gesture equivalent of tapping ✕.
   const { scrollRef: pullScrollRef, panelRef: pullPanelRef, pulling, progress } = usePullToClose(onClose)
   const [status, setStatus] = useState<ClientStatus>(c.status)
+  const [pauseReason, setPauseReason] = useState<string | undefined>(c.pauseReason)
   const [statusError, setStatusError] = useState('')
   const [rating, setRating] = useState<number>(c.agentRating ?? 3)
   const [leadScore, setLeadScore] = useState<number>(c.leadScore ?? 0)
@@ -188,22 +189,25 @@ export default function ClientDetailModal({ client: c, agent, onClose, onStatusC
     setRatingSaving(false)
   }
 
-  async function handleStatusChange(newStatus: ClientStatus) {
+  async function handleStatusChange(newStatus: ClientStatus, reason?: string) {
     // Show it everywhere at once, then save. A failed save used to leave the new
     // status on screen for good (the error was swallowed) — now it goes back.
     const previous = status
+    const previousReason = pauseReason
     setStatus(newStatus)
+    setPauseReason(newStatus === 'Paused' ? (reason ?? pauseReason) : undefined)
     setStatusError('')
     onStatusChange?.(c.id, newStatus)
     try {
       const res = await fetch('/api/clients', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: c.id, status: newStatus }),
+        body: JSON.stringify({ id: c.id, status: newStatus, ...(reason !== undefined ? { pauseReason: reason } : {}) }),
       })
       if (!res.ok) throw new Error()
     } catch {
       setStatus(previous)
+      setPauseReason(previousReason)
       onStatusChange?.(c.id, previous)
       setStatusError('Could not change the status — try again')
     }
@@ -258,6 +262,31 @@ export default function ClientDetailModal({ client: c, agent, onClose, onStatusC
                   )}
                 </div>
                 {statusError && <p className="text-xs mt-1" style={{ color: '#A23434' }}>{statusError}</p>}
+                {/* Paused: why, and that matching leaves them out until they're
+                    set back to Searching. */}
+                {status === 'Paused' && (
+                  c.masked ? (
+                    pauseReason ? <p className="text-xs mt-1" style={{ color: '#6A7488' }}>Paused · {pauseReason}</p> : null
+                  ) : (
+                    <div className="mt-1.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {PAUSE_REASONS.map(r => (
+                          <button
+                            key={r}
+                            onClick={() => handleStatusChange('Paused', r)}
+                            className="text-xs font-semibold px-2.5 py-1 rounded-full"
+                            style={pauseReason === r
+                              ? { background: '#0E1F3D', color: '#fff' }
+                              : { background: '#F0F2F5', color: '#6A7488' }}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] mt-1" style={{ color: '#9AA3B2' }}>Left out of matching and reminders. Set to Searching to bring them back.</p>
+                    </div>
+                  )
+                )}
                 {formatAddedAt(c.createdAt) && (
                   <p className="text-xs mt-1" style={{ color: '#9AA3B2' }}>Added {formatAddedAt(c.createdAt)}</p>
                 )}

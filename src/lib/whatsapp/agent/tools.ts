@@ -81,7 +81,17 @@ function object(properties: Record<string, Schema>): Tool['input_schema'] {
 
 const TRANSACTION = choice(['For Sale', 'For Rent'], 'For Sale or For Rent. Null if the agent did not say.')
 const FURNISHING = choice(['Furnished', 'Semi-furnished', 'Unfurnished'], 'Furnishing.')
-const PROPERTY_TYPE = text('Apartment, villa, duplex, studio, office, shop, land, chalet, building, warehouse…')
+const PROPERTY_TYPE = text('Apartment, villa, duplex, studio, office, shop, land, chalet, building, warehouse… A cabine, kiosk, booth or store is a shop.')
+
+// The forms' labels for a missing field, as this tool's own parameters.
+const MISSING_AS_FIELD: Record<string, string> = {
+  'Name': 'name',
+  'Phone': 'phone',
+  'Buyer or renter': 'client_type (buyer or renter)',
+  'Looking for': 'property_type (Apartment, Studio, Duplex, Villa, Chalet, Standalone, Building, Land, Shop, Office, Showroom, Restaurant, Garage or Warehouse — a cabine or kiosk is a Shop)',
+  'Preferred area': 'areas (at least one)',
+  'Budget': 'budget (USD; monthly for a renter)',
+}
 const FEATURES = list('Features in the agent\'s words: parking, elevator, generator, sea view, pets allowed, mid floor…')
 
 const ONE_CHANGE_NOTE = 'Prepares the change for the agent to confirm — nothing is saved until they reply yes. Only one change can be waiting at a time.'
@@ -91,7 +101,7 @@ export const TOOLS: Tool[] = [
     name: 'find_client',
     description: 'Look up one of the agency\'s clients by name or phone number and get their brief: what they want, budget, areas, status. Use before updating a client, or when the agent asks about one. Another agent\'s client comes back with the name and phone hidden — that is intentional; do not try to work around it.',
     input_schema: object({
-      name: must('string', 'The client\'s name or phone number, as the agent wrote it.'),
+      name: must('string', 'The client\'s name or phone number, as the agent wrote it — or a request\'s #number ("#193") to open just that one.'),
       client_area: text('When several clients share the name or number: one area of the one meant, as the previous result listed it (e.g. Achrafieh).'),
     }),
   },
@@ -177,12 +187,13 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'update_client',
-    description: `Change an existing client: budget, status, area, bedrooms, phone, rating, or whether they're buying or renting. ${ONE_CHANGE_NOTE}`,
+    description: `Change an existing client: budget, status, area, bedrooms, phone, rating, or whether they're buying or renting. Pause a client who found a property or stopped looking (status Paused, with pause_reason); set Searching to bring them back. ${ONE_CHANGE_NOTE}`,
     input_schema: object({
-      client_name: must('string', 'The client\'s name as the agent wrote it.'),
+      client_name: must('string', 'The client\'s name as the agent wrote it, or the request\'s #number when the client has several requests (e.g. "#193").'),
       client_area: text('Only when two clients share the name: one area of the one meant, as find_client or the error listed it (e.g. Achrafieh).'),
       budget: number('New budget in USD.'),
-      status: choice(['Searching', 'Viewing', 'Negotiating', 'Closed', 'Inactive'], 'New status.'),
+      status: choice(['Searching', 'Viewing', 'Negotiation', 'Signed', 'Paused'], 'New status. Paused: found a property, or no longer looking — left out of matching and reminders.'),
+      pause_reason: text('With status Paused: why, e.g. "Found a property" or "No longer looking".'),
       area: text('New preferred area(s), comma-separated.'),
       beds: integer('Bedrooms.'),
       phone: text('New phone number.'),
@@ -227,7 +238,7 @@ export const TOOLS: Tool[] = [
     name: 'move_deal',
     description: `Move a client's deal along the pipeline: lead → contacted → viewing → negotiating → won or lost. ${ONE_CHANGE_NOTE}`,
     input_schema: object({
-      client_name: must('string', 'The client\'s name, or phone number.'),
+      client_name: must('string', 'The client\'s name, phone number, or the request\'s #number when they have several.'),
       client_area: text('Only when two clients share the name: one area of the one meant.'),
       stage: oneOf(['lead', 'contacted', 'viewing', 'negotiating', 'won', 'lost'], 'The stage to move to.'),
     }),
@@ -556,6 +567,7 @@ async function runTool(ctx: ToolContext, name: string, rawInput: unknown, state:
       const fields = defined({
         budget: num(input, 'budget'),
         status: str(input, 'status'),
+        pauseReason: str(input, 'status') === 'Paused' ? (str(input, 'pause_reason') ?? undefined) : undefined,
         location: str(input, 'area'),
         beds: num(input, 'beds'),
         phone: str(input, 'phone'),
@@ -734,8 +746,13 @@ async function stageRecord(
   const roster = (agents: { code: string; name: string }[]) => agents.map(a => `${a.name} (${a.code})`).join(', ')
 
   switch (result.status) {
-    case 'missing':
-      return { content: `Not prepared yet — still needed: ${result.missing.join(', ')}. Ask the agent for all of these in one short message.` }
+    case 'missing': {
+      // The forms' labels ("Looking for") are not this tool's field names, and
+      // the model went round in circles asking the agent to fill a "Looking
+      // for field". Say which parameter, and what it can hold.
+      const named = result.missing.map(m => MISSING_AS_FIELD[m] ?? m)
+      return { content: `Not prepared yet — still needed: ${named.join('; ')}. Fill what the message already implies; ask the agent only for what it really doesn't say, all in one short message.` }
+    }
     case 'needs_agent':
       return { content: `Not prepared yet — the sender is a manager, so the client must be assigned to an agent. Ask which one: ${roster(result.agents)}.` }
     case 'unknown_agent':

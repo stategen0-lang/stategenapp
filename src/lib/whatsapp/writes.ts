@@ -135,6 +135,8 @@ export function toPlace(v: unknown): string | null {
 const SYNONYMS: Record<string, string> = {
   appartement: 'Apartment', appartements: 'Apartment', apartments: 'Apartment',
   apt: 'Apartment', flat: 'Apartment',
+  negotiating: 'Negotiation', closed: 'Signed', won: 'Signed', done: 'Signed',
+  inactive: 'Paused', 'on hold': 'Paused', hold: 'Paused', pause: 'Paused', stopped: 'Paused',
 }
 
 export function toEnum(allowed: string[]) {
@@ -147,7 +149,9 @@ export function toEnum(allowed: string[]) {
   }
 }
 
-const CLIENT_STATUSES = ['Searching', 'Viewing', 'Negotiating', 'Closed', 'Inactive']
+// The app's own five, so a status set here shows in the app's picker. The
+// words agents use for them are mapped in SYNONYMS below.
+const CLIENT_STATUSES = ['Searching', 'Viewing', 'Negotiation', 'Signed', 'Paused']
 const PROPERTY_STATUSES = ['Available', 'Reserved', 'Sold', 'Rented']
 // Keep in sync with PROPERTY_TYPES in src/lib/data.ts (this module is a pure,
 // self-contained unit-tested file, so it can't import from there).
@@ -171,6 +175,8 @@ export const CLIENT_FIELDS: Record<string, FieldSpec> = {
   phone:    { column: 'client phone',      label: 'Phone',     coerce: toText },
   rating:   { column: 'agent_rating',      label: 'Rating',    coerce: toCount },
   clientType:  { column: 'extras.type',    label: 'Client',    coerce: toEnum(['Buyer', 'Renter']) },
+  // Why a client is paused; read back only while the status is Paused.
+  pauseReason: { column: 'extras.pauseReason', label: 'Paused because', coerce: toText },
   transaction: { column: 'payment_terms',  label: 'Looking',   coerce: toEnum(['For Sale', 'For Rent']) },
 }
 

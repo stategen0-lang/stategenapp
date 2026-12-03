@@ -86,7 +86,7 @@ test('toEnum: case-insensitive, returns the canonical spelling', () => {
 test('buildUpdate: maps known client fields onto real columns', () => {
   const u = buildUpdate({ budget: '400k', status: 'closed' }, CLIENT_FIELDS)
   assert.equal(u.columns['budget_max'], 400_000)
-  assert.equal(u.columns['status'], 'Closed')
+  assert.equal(u.columns['status'], 'Signed')   // the app's word for it
   assert.deepEqual(u.rejected, [])
 })
 test('buildUpdate: budget writes both columns so min/max cannot disagree', () => {
@@ -231,4 +231,11 @@ test('master bedrooms from WhatsApp land where the app reads them', () => {
   const u = buildUpdate({ beds: 3, masterBeds: 1 }, PROPERTY_FIELDS)
   assert.equal(u.columns.Bedrooms, 3)
   assert.equal(u.extras.masterBeds, 1)
+})
+
+test('pausing from WhatsApp: the app\'s status and the reason where the app reads it', () => {
+  const u = buildUpdate({ status: 'on hold', pauseReason: 'Found a property' }, CLIENT_FIELDS)
+  assert.equal(u.columns.status, 'Paused')
+  assert.equal(u.extras.pauseReason, 'Found a property')
+  assert.equal(buildUpdate({ status: 'negotiating' }, CLIENT_FIELDS).columns.status, 'Negotiation')
 })

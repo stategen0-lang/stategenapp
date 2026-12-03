@@ -125,7 +125,9 @@ test('a client brief with gaps names every missing field at once', async () => {
   const out = await executeTool(ctx, 'create_client', call('create_client', { name: 'Rita', property_type: 'apartment' }), fresh())
   assert.equal(out.confirmation, undefined)
   assert.match(out.content, /still needed/)
-  for (const field of ['Phone', 'Budget']) assert.match(out.content, new RegExp(field))
+  // Named as this tool's own fields, not the old form's labels ("Looking for").
+  for (const field of ['phone', 'budget', 'client_type', 'areas']) assert.match(out.content, new RegExp(field))
+  assert.doesNotMatch(out.content, /Looking for/)
   assert.equal(db.table('pending_actions').length, 0)
 })
 
@@ -294,7 +296,8 @@ test('conform snaps choices to their listed value and drops the rest', () => {
   assert.deepEqual(conform('match_listings', { transaction: 'for rent' }).transaction, 'For Rent')
   assert.equal(conform('match_listings', { transaction: 'rent please' }).transaction, undefined)
   assert.equal(conform('create_listing', { furnishing: 'semi furnished' }).furnishing, 'Semi-furnished')
-  assert.equal(conform('update_client', { status: 'NEGOTIATING' }).status, 'Negotiating')
+  assert.equal(conform('update_client', { status: 'NEGOTIATION' }).status, 'Negotiation')
+  assert.equal(conform('update_client', { status: 'paused' }).status, 'Paused')
   // Non-choice fields pass through untouched.
   assert.equal(conform('match_listings', { areas: ['Achrafieh'] }).areas[0], 'Achrafieh')
 })
@@ -458,7 +461,8 @@ test('find_client picks one of two same-named clients by area', async () => {
     ],
   })
   const both = await executeTool(ctx, 'find_client', call('find_client', { name: 'Rita Haddad' }), fresh())
-  assert.match(both.content, /2 clients/)
+  // No phones on these two, so the shared name reads as one person's requests.
+  assert.match(both.content, /2 requests/)
   const one = await executeTool(ctx, 'find_client', call('find_client', { name: 'Rita Haddad', client_area: 'Achrafieh/Gemmayzeh' }), fresh())
   assert.doesNotMatch(one.content, /Tyre/)
   assert.match(one.content, /Achrafieh/)

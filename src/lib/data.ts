@@ -172,7 +172,11 @@ export const PROPERTIES: Property[] = [
 ]
 
 export type ClientType = 'Buyer' | 'Renter'
-export type ClientStatus = 'Searching' | 'Negotiation' | 'Signed' | 'Viewing'
+export type ClientStatus = 'Searching' | 'Negotiation' | 'Signed' | 'Viewing' | 'Paused'
+
+// Why a client is paused — kept on the record (notes JSON pauseReason) so the
+// agent sees it, and set back to Searching to bring them back.
+export const PAUSE_REASONS = ['Found a property', 'No longer looking'] as const
 
 export interface ClientReq {
   transaction: Transaction | ''
@@ -250,6 +254,8 @@ export interface Client {
   referredByName?: string
   /** Down payment + closing paperwork. Only visible/editable by the owning agent + managers. */
   closing?: ClosingInfo
+  /** Why the client is paused (one of PAUSE_REASONS, or the agent's words). Only while status is Paused. */
+  pauseReason?: string
 }
 
 // Suggested client tags. Agents can also type their own — these are just the

@@ -25,8 +25,9 @@ export interface ReminderClient {
 /** Default follow-up cadence (days) — used for Searching and unknown stages. */
 export const STALE_AFTER_DAYS = 5
 
-/** Statuses that mean the client is no longer worth chasing. */
-const CLOSED_STATUSES = ['Closed', 'Inactive']
+/** Statuses that mean the client is no longer worth chasing: signed, paused
+ *  (found a property / stopped looking), and the bot's older words for them. */
+const CLOSED_STATUSES = ['Closed', 'Inactive', 'Signed', 'Paused']
 
 // Stage-aware cadence: a hot lead (negotiating, viewings booked) should be
 // chased within a couple of days; a browsing "Searching" client can wait longer.

@@ -80,6 +80,20 @@ export function dbRowToProperty(row: Record<string, unknown>, idx: number): Prop
   }
 }
 
+/**
+ * A client's status as one of the app's five. The WhatsApp bot used to write
+ * its own words for the same states (Negotiating, Closed, Inactive), and the
+ * status picker showed those clients as blank.
+ */
+export function clientStatus(value: unknown): Client['status'] {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === 'viewing') return 'Viewing'
+  if (s === 'negotiation' || s === 'negotiating') return 'Negotiation'
+  if (s === 'signed' || s === 'closed') return 'Signed'
+  if (s === 'paused' || s === 'inactive' || s === 'on hold') return 'Paused'
+  return 'Searching'
+}
+
 export function dbRowToClient(row: Record<string, unknown>, idx: number): Client {
   let extras: Record<string, unknown> = {}
   try { extras = JSON.parse(row.notes as string || '{}') } catch {}
@@ -134,7 +148,8 @@ export function dbRowToClient(row: Record<string, unknown>, idx: number): Client
     phone: (row['client phone'] as string) ?? '',
     budget: (row['budget_max'] as number) ?? 0,
     agentId: (extras.agentId as Client['agentId']) ?? 'a1',
-    status: (row['status'] as Client['status']) ?? 'Searching',
+    status: clientStatus(row['status']),
+    pauseReason: clientStatus(row['status']) === 'Paused' && typeof extras.pauseReason === 'string' ? extras.pauseReason : undefined,
     req,
     leadScore: Number(row['lead_score'] ?? 0),
     agentRating: Number(row['agent_rating'] ?? 3),

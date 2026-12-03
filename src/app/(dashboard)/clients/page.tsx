@@ -215,7 +215,7 @@ function ClientsPageInner() {
         </select>
         <select value={fStatus} onChange={e => setFStatus(e.target.value)} className="flex-1 md:flex-none rounded-xl px-2.5 py-2 text-sm outline-none" style={{ border: '1.5px solid #EEF0F4', background: '#fff', color: fStatus ? '#14223F' : '#6A7488' }}>
           <option value="">Any status</option>
-          {['Searching', 'Viewing', 'Negotiation', 'Signed'].map(s => <option key={s} value={s}>{s}</option>)}
+          {['Searching', 'Viewing', 'Negotiation', 'Signed', 'Paused'].map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         {/* Whose clients. Only a manager sees it: an agent's own answer to
             this question is the Mine / All switch in the header above. */}

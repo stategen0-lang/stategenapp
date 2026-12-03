@@ -36,3 +36,15 @@ test("a listing left on the database's default status 'active' is on the market"
   assert.equal(isMatchable({ status: 'Sold' }), false)
   assert.equal(isMatchable({ status: 'Rented' }), false)
 })
+
+test('client status: the bot\'s old words read as the app\'s five; the pause reason only while paused', async () => {
+  const { clientStatus } = await import('./db-mappers.ts')
+  assert.equal(clientStatus('Inactive'), 'Paused')
+  assert.equal(clientStatus('Closed'), 'Signed')
+  assert.equal(clientStatus('Negotiating'), 'Negotiation')
+  assert.equal(clientStatus('Hot'), 'Searching')
+  const paused = dbRowToClient({ id: 1, status: 'Paused', notes: JSON.stringify({ pauseReason: 'No longer looking' }) }, 0)
+  assert.equal(paused.pauseReason, 'No longer looking')
+  const back = dbRowToClient({ id: 1, status: 'Searching', notes: JSON.stringify({ pauseReason: 'No longer looking' }) }, 0)
+  assert.equal(back.pauseReason, undefined)
+})

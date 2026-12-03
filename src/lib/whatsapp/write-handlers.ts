@@ -32,6 +32,7 @@ import { applyOfferAction } from '@/lib/offers-server'
 import { notifyAgentNewClient } from '@/lib/whatsapp/notify'
 import { after } from 'next/server'
 import { sendListingToMarketing } from '@/lib/marketing-send'
+import { pickOneMessage } from './client-requests.ts'
 
 export interface Profile {
   id: string
@@ -169,17 +170,13 @@ export async function resolveClient(admin: SupabaseClient, profile: Profile, nam
   if (!rows.length) return { ok: false, message: `No client matching "${ref.name}"${ref.location ? ` in ${ref.location}` : ''}.` }
   if (rows.length > 1) {
     // Masked names for the same reason as above (no enumerating other agents'
-    // clients), but each carries its area so identical names can be told apart
-    // and the agent knows how to pick one.
-    const lines = rows.map(r => {
-      const mine = canSeeClientPII(toSession(profile), agentOf(r, 'notes'))
-      return `• ${clientLabel(profile, r)}${mine ? ` (#${r.id})` : " (another agent's client)"} — ${(r['prefered-location'] as string) || 'no area set'}`
-    })
-    const egArea = (rows[0]['prefered-location'] as string) || 'Beirut'
+    // clients). Each line says what that request is for, with its #number: one
+    // person's two requests share the name AND the area, so the area alone
+    // could not tell them apart.
     return {
       ok: false,
       candidates: rows,
-      message: `${rows.length} clients match "${ref.name}":\n${lines.join('\n')}\n\nAdd the area to pick one, e.g. "${ref.name} in ${egArea}".`,
+      message: pickOneMessage(rows, ref.name, r => clientLabel(profile, r), r => canSeeClientPII(toSession(profile), agentOf(r, 'notes'))),
     }
   }
   return { ok: true, row: rows[0] }

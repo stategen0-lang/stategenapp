@@ -605,11 +605,22 @@ export function nearMissClients(
 ): NearMissClient[] {
   if (!isMatchable(property)) return []
   return clients
+    .filter(isActiveClient)
     .filter(hasBrief)
     .map(client => ({ client, score: computeScore(property, client, ix), reasons: explainMatch(property, client, ix, threshold) }))
     .filter(r => r.reasons.length > 0)
     .sort((a, b) => cost(a.reasons) - cost(b.reasons) || b.score.total - a.score.total)
     .slice(0, limit)
+}
+
+/**
+ * Is this client still looking? A paused client — found a property, or stopped
+ * looking — is left out of every match and alert until set back to Searching.
+ * The bot's old words for the same thing count too.
+ */
+export function isActiveClient(client: Pick<Client, 'status'>): boolean {
+  const s = String(client.status ?? '').trim().toLowerCase()
+  return s !== 'paused' && s !== 'inactive' && s !== 'on hold'
 }
 
 export function matchClients(
@@ -620,6 +631,7 @@ export function matchClients(
 ): ClientMatch[] {
   if (!isMatchable(property)) return []
   return clients
+    .filter(isActiveClient)
     .filter(hasBrief)
     .map(c => ({ client: c, score: computeScore(property, c, ix) }))
     .filter(r => r.score.eligible && r.score.total >= threshold)

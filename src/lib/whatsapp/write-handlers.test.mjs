@@ -69,7 +69,7 @@ test('a client status change goes through the same confirmation', async () => {
   assert.equal(intent.intent, 'update_client')
   await stageClientUpdate(db.client, AGENT, intent)
   await confirm(db, AGENT)
-  assert.equal(db.table('client_requests')[0].status, 'Closed')
+  assert.equal(db.table('client_requests')[0].status, 'Signed')   // the app's word for it
 })
 
 test('an agent cannot change another agent\'s client', async () => {

@@ -440,3 +440,14 @@ test('nearMisses: nothing to report when everything matches', () => {
   const c = client({ type: 'Buyer', budget: 500000, req: { type: 'Apartment', location: 'Beirut', beds: 3 } })
   assert.deepEqual(nearMisses(c, [p], areas), [])
 })
+
+test('a paused client — found a property, or stopped looking — is left out of matching', async () => {
+  const { isActiveClient } = await import('./matching.ts')
+  const p = prop({ price: 400000, district: 'Hamra', city: 'Beirut', beds: 3, type: 'Apartment' })
+  const wants = { budget: 500000, req: { location: 'Beirut', priceMax: 500000, beds: 3, type: 'Apartment' } }
+  assert.equal(matchClients(p, [{ ...client(wants), status: 'Searching' }]).length, 1)
+  assert.equal(matchClients(p, [{ ...client(wants), status: 'Paused' }]).length, 0)
+  // The bot's older word for it counts the same.
+  assert.equal(isActiveClient({ status: 'Inactive' }), false)
+  assert.equal(isActiveClient({ status: 'Viewing' }), true)
+})
